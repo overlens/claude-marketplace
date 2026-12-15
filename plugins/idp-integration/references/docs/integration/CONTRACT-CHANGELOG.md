@@ -28,6 +28,63 @@ sem impacto de integração.
 
 ---
 
+## [3.0.0] (2026-12-15)
+
+**MAJOR.** A recuperação de senha sai do contrato. O acesso por e-mail é pelo código de
+6 dígitos ([ADR-0017](https://github.com/overlens/identity-provider/blob/main/docs/adr/0017-login-e-cadastro-por-codigo-otp-por-e-mail.md)), que
+atende também quem não lembra a senha.
+
+**Removido:** `POST /auth/password/forgot` e `POST /auth/password/reset`. As duas
+respondem `404`, e links de redefinição já enviados caem no login do Accounts.
+
+**Não muda:** nenhuma claim, cookie, código de erro, chave JWKS ou entrada de discovery.
+`POST /login`, `POST /signup`, `POST /auth/signup`, o caminho e-mail+senha de
+`POST /auth/authorize` e `POST /auth/me/password` continuam deprecados e respondendo.
+
+**Migração:** quem chamava `/auth/password/forgot` deve mandar a pessoa para o login do
+Accounts. Nenhum sistema conhecido usava as rotas na data da remoção.
+
+**Operação:** remover `PASSWORD_RESET_TTL_MS`, `PASSWORD_RESET_MAX_PER_IDENTITY` e
+`PASSWORD_RESET_IDENTITY_WINDOW_MS` dos ambientes. O IDP não lê mais essas envs.
+
+## [2.2.0] (2026-11-13)
+
+**MINOR.** Acesso por e-mail passa a ser por **código de 6 dígitos** enviado para a
+caixa ([ADR-0017](https://github.com/overlens/identity-provider/blob/main/docs/adr/0017-login-e-cadastro-por-codigo-otp-por-e-mail.md)). Vale
+para todas as contas, inclusive as que têm senha. Login com Google não muda.
+
+- `POST /auth/otp/login { email }` e `POST /auth/otp/signup { email, name, username, client_id? }`
+  respondem **sempre `202 { challenge_id }`**, tenha ou não conta no endereço (§2 Regra #9).
+  O signup recusa um username em uso com `409 username_taken`, e um client com
+  `allowSignup=false` com `400 unauthorized_client`. Um e-mail que já tem conta recebe
+  um código de **login**: o cadastro não responde mais "e-mail já cadastrado".
+- `POST /auth/otp/verify { challenge_id, code, username?, ...params OAuth }` estabelece
+  a sessão SSO com os mesmos cookies de hoje. Sem `client_id` (modo sessão) responde
+  `{ ok: true }`. Com `client_id` responde `{ code, state }` para o redirect ao client,
+  como o `POST /auth/authorize`. Uma conta criada aqui gera `new_user: true` no
+  primeiro JWT, como o cadastro de hoje.
+- Erros novos na taxonomia: `invalid_otp` (`400`, mensagem única para qualquer falha
+  de código) e `username_taken` (`409`).
+- Contas criadas pelo código nascem **sem senha** e com `email_verified: true`. Um
+  login por código também marca `email_verified: true` em contas legadas.
+
+**Deprecado (sem remoção nesta versão):** `POST /login`, o caminho e-mail+senha de
+`POST /auth/authorize`, `POST /signup`, `POST /auth/signup` e
+`POST /auth/me/password`. Continuam respondendo; a remoção terá data anunciada aqui.
+
+**Accounts e e-mails:** o Accounts não tem mais senha em nenhuma tela: o login e o
+cadastro são por código, a troca de senha saiu do perfil, e `/forgot-password` e
+`/reset-password` caem no `/login`. O `POST /users` passa a enviar um aviso de "conta
+criada" com link para o login, sem token, no lugar do e-mail de definição de senha. O e-mail de recuperação de e-mail (ADR-0015) descreve a forma de acesso
+como "código enviado a este e-mail", mais o Google quando vinculado.
+
+**Migração:** nenhuma para clients OAuth: o login acontece no Accounts, e o client só
+vê o `code` no redirect. Quem lê `email_verified` passa a vê-lo verdadeiro com mais
+frequência. Nenhuma claim, cookie, chave JWKS ou entrada de discovery muda.
+
+**`contract-version.json`:** `version`/`updatedAt` sobem para 2.2.0; `errors.codes`
+ganha `invalid_otp` e `username_taken`; nova seção `emailOtp`.
+
 ## [2.1.1] (2026-11-03)
 
 **PATCH.** E-mail e username são identificadores **case-insensitive**. Login,

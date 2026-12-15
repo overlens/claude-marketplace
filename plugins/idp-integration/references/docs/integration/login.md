@@ -3,7 +3,7 @@
 > **Para Claude Code:** Este guia explica como integrar o login centralizado da Overlens
 > em um sistema Next.js (App Router). Exemplos são funcionais e testados — copie e adapte.
 >
-> **Última atualização:** 2026-08-12 (§12, recuperação de e-mail, contrato 1.10.0)
+> **Última atualização:** 2026-11-14 (contrato 2.2.0: login por código de e-mail, ADR-0017)
 
 ---
 
@@ -56,17 +56,22 @@ Seu Sistema (Hodos)              Accounts SPA                     IDP API
      &state=ABC                       |                              |
        |                              |                              |
                                  4. Renderiza formulário             |
-                                    (email + senha + Google)         |
+                                    (e-mail + Google)                |
                                       |                              |
-                                 5. Usuário preenche e submete       |
+                                 5. fetch POST ──────────────────→   |
+                                    /auth/otp/login { email }        |
+                                 ← 202 { challenge_id }  (sempre)    |
+                                      |   IDP envia o código de 6    |
+                                      |   dígitos para a caixa       |
                                       |                              |
-                                 6. fetch POST ──────────────────→   |
-                                    /auth/authorize                  |
-                                    { email, password,               |
+                                 6. Usuário digita o código          |
+                                    fetch POST ──────────────────→   |
+                                    /auth/otp/verify                 |
+                                    { challenge_id, code,            |
                                       client_id, redirect_uri,      |
                                       code_challenge, state }        |
                                       |                              |
-                                      |  7. IDP autentica,           |
+                                      |  7. IDP confere o código,    |
                                       |     gera authorization code  |
                                       |                              |
                                  8. ← { code: "CODE", state: "ABC" }|
@@ -94,9 +99,10 @@ Seu Sistema (Hodos)              Accounts SPA                     IDP API
 > cookies httpOnly `access_token`/`refresh_token` no domínio do IDP — é essa
 > sessão que habilita o SSO silencioso (`GET /auth/authorize` responde `{ code }`
 > sem credenciais no próximo app). Desde a 1.5.0 **todos** os caminhos de
-> autenticação do fluxo OAuth estabelecem essa sessão: e-mail+senha
-> (`POST /auth/authorize`), **Google** (`POST /auth/authorize/google`) e
-> **signup** (`POST /auth/signup[/google]` — ver [`signup.md`](./signup.md)).
+> autenticação do fluxo OAuth estabelecem essa sessão: **código por e-mail**
+> (`POST /auth/otp/verify`, contrato 2.2.0), **Google** (`POST /auth/authorize/google`),
+> **signup** (ver [`signup.md`](./signup.md)) e o caminho e-mail+senha
+> (`POST /auth/authorize`), deprecado desde a 2.2.0 e fora da UI do Accounts.
 > Antes, apenas o caminho e-mail setava os cookies — usuários Google e
 > recém-cadastrados ficavam sem SSO.
 >
@@ -560,9 +566,9 @@ O JWT emitido após o **primeiro registro** contém `new_user: true`. Em logins 
 
 O usuário informa **um endereço que acha que pode ter usado**. Havendo conta
 acessível ali, o IDP manda uma mensagem para aquela caixa confirmando a conta
-(endereço, nome, data de criação, se entra por senha ou Google) e levando de
-volta ao login. Não havendo, nada é enviado. A mensagem **não** carrega token
-nem link de redefinição de senha: para isso existe o `/auth/password/forgot`.
+(endereço, nome, data de criação, se também entra com o Google) e levando de
+volta ao login. Não havendo, nada é enviado. A mensagem **não** carrega token,
+código nem link de acesso: quem quer entrar pede o código no login.
 
 ```
 POST https://idp.overlens.com.br/auth/email/forgot
@@ -576,8 +582,7 @@ Content-Type: application/json
 → 404                  feature desligada no ambiente
 ```
 
-**A resposta nunca diz se a conta existe**, exatamente como o
-`POST /auth/password/forgot`. A confirmação viaja pelo canal que só o dono da
+**A resposta nunca diz se a conta existe.** A confirmação viaja pelo canal que só o dono da
 caixa abre, então quem digita o endereço de um terceiro não aprende nada: o `202`
 que ele vê é o mesmo dos dois casos, e a mensagem foi para a caixa do terceiro.
 A decisão está registrada em

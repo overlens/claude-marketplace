@@ -17,9 +17,11 @@ nunca contém senha, token de recuperação, cookie ou token de sessão.
 
 Uma identidade existente mantém nome, credenciais, verificação de e-mail e papel.
 Uma identidade criada nasce com hash de senha aleatória forte e `emailVerified=false`.
-A senha não é retornada nem enviada; o fluxo de recuperação envia um link para o comprador
-definir a própria senha,
-respeitando as cotas por destinatário. O consumidor pode enviar seu próprio e-mail de
+A senha não é retornada nem enviada. O comprador entra pelo **código de 6 dígitos enviado
+ao e-mail** (contrato 2.2.0, ADR-0017): basta informar o endereço no login do Accounts, e o
+primeiro código confirma o e-mail. Ao criar a conta, e só nesse caso, o IDP envia um aviso
+de "conta criada" com link para a página de login. O link não carrega token e não expira.
+Falha no envio não afeta a resposta do cadastro. O consumidor pode enviar seu próprio e-mail de
 boas-vindas depois de persistir o espelho e o acesso comprado.
 
 Contas bloqueadas, desativadas ou excluídas retornam `403`. Dados inválidos retornam

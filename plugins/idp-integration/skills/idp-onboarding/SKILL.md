@@ -189,7 +189,7 @@ It runs in test mode with public, known fixtures — nothing there is secret or 
 - [ ] Conformance suite green (`pnpm test`) against the integration
 - [ ] `idp-doctor` exit 0 against `https://idp.overlens.com.br`
 - [ ] Cookies verified in the deployed app (session survives navigation; refresh works)
-- [ ] Error paths tested (expired session → re-login; wrong password → friendly message)
+- [ ] Error paths tested (expired session → re-login; wrong or expired e-mail code → friendly message)
 - [ ] Logout tested end-to-end (user logs out, next visit asks for credentials again)
 
 If anything breaks along the way: HTTP errors (401/403/CORS/redirect) → `idp-troubleshoot-auth-errors`;

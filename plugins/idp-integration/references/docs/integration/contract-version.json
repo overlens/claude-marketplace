@@ -1,7 +1,7 @@
 {
   "$comment": "Contrato PÚBLICO do IDP Overlens, legível por máquina (RFC-0005 / T11). Fonte de verdade dos campos: @overlens/idp-token-core (claims) + DiscoveryService + JwksService + OAuthErrorHintFilter + cookie-options. Mudou? Atualize ESTE arquivo + CONTRACT-CHANGELOG.md (o contract test idp-contract.e2e-spec.ts falha de propósito até isso). Remover/renomear/trocar tipo de algo aqui é breaking; adicionar é aditivo.",
-  "version": "2.1.1",
-  "updatedAt": "2026-11-03",
+  "version": "3.0.0",
+  "updatedAt": "2026-12-15",
   "jwt": {
     "alg": "RS256",
     "headerRequires": ["alg", "kid"],
@@ -66,7 +66,9 @@
       "insufficient_scope",
       "invalid_token",
       "invalid_request",
-      "invalid_credentials"
+      "invalid_credentials",
+      "invalid_otp",
+      "username_taken"
     ]
   },
   "cookies": {
@@ -91,5 +93,17 @@
     "scope": "users:create",
     "request": ["email", "name?"],
     "response": ["profile", "created"]
+  },
+  "emailOtp": {
+    "request": [
+      { "method": "POST", "path": "/auth/otp/login", "body": ["email"], "status": 202, "response": ["challenge_id"] },
+      { "method": "POST", "path": "/auth/otp/signup", "body": ["email", "name", "username", "client_id?"], "status": 202, "response": ["challenge_id"] }
+    ],
+    "verify": {
+      "method": "POST",
+      "path": "/auth/otp/verify",
+      "body": ["challenge_id", "code", "username?", "client_id?", "redirect_uri?", "code_challenge?", "code_challenge_method?", "state?", "scope?"],
+      "response": { "session": ["ok"], "oauth": ["code", "state"] }
+    }
   }
 }

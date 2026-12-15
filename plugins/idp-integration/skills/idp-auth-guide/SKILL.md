@@ -96,7 +96,7 @@ If the user has an active session (SSO), the IDP returns the code immediately. O
 
 ### Step 3: User authenticates
 
-The user logs in on the IDP's domain (email+password or Google). This happens entirely on the IDP — your app doesn't handle credentials.
+The user logs in on the IDP's domain: a 6-digit code e-mailed to them, or Google (contract 2.2.0, ADR-0017; password login is deprecated and out of the UI). This happens entirely on the IDP — your app doesn't handle credentials.
 
 ### Step 4: Exchange code for tokens
 

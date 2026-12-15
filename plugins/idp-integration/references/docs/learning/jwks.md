@@ -38,7 +38,7 @@ Comandos de geração e verificação: [`../deploy/rsa-keys.md`](../deploy/rsa-k
 **Regras críticas:**
 
 - Nunca commitar no git (`.gitignore`, secrets do Railway)
-- Nunca logar (Sentry, Pino) — nem parcialmente
+- Nunca logar (Pino, PostHog) — nem parcialmente
 - Nunca passar para outro serviço
 
 ## RSA_KID (Key ID)

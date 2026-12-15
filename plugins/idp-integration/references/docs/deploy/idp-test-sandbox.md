@@ -158,7 +158,7 @@ sh -c "cd apps/idp && pnpm prisma migrate deploy && pnpm db:seed:ci && node dist
 | `LOG_LEVEL` | `info` | |
 
 Opcionais (deixe vazio se não usar a feature): `GOOGLE_CLIENT_ID`,
-`POSTHOG_API_KEY`/`POSTHOG_HOST`, `AVATAR_S3_*`/`AWS_*`, `SENTRY_DSN`.
+`POSTHOG_API_KEY`/`POSTHOG_HOST`, `AVATAR_S3_*`/`AWS_*`.
 
 > **Por que `IDP_ISSUER` = a URL pública (e não `localhost:3147`):** diferente do
 > container T8 (que fixa `localhost` para paridade com o mock), a sandbox é

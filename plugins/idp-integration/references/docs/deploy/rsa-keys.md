@@ -65,8 +65,8 @@ errado: o app exige **PKCS8** (`BEGIN PRIVATE KEY`), não PKCS1 (`BEGIN RSA PRIV
 
 | Ambiente | Onde |
 |---|---|
-| Produção | Railway → serviço do IDP → **Variables** → `RSA_PRIVATE_KEY` + `RSA_KID` (redeploy automático) |
-| Dev local | Infisical, env `dev`, path `/idp` — ver [`infisical.md`](https://github.com/overlens/identity-provider/blob/main/docs/deploy/infisical.md) |
+| Production / staging | Railway → serviço do IDP → **Variables** (env correspondente) → `RSA_PRIVATE_KEY` + `RSA_KID` (redeploy automático); cópia no cofre Infisical do mesmo env. **Um par por ambiente** |
+| Dev local | Par gerado por máquina em `apps/idp/.env.keys.local` (gitignored) pelo `pnpm dev` — ver [`infisical.md`](https://github.com/overlens/identity-provider/blob/main/docs/deploy/infisical.md) §3 |
 | Testes/container/sandbox | Keypair de **teste** versionado (`apps/idp/docker/test.env`, público — RFC-0005/T1). Nunca use o keypair de teste fora de teste |
 
 ### Verificar após deploy
@@ -128,7 +128,7 @@ Quando isso for implementado, atualize esta seção com o runbook definitivo.
 
 ## 5. Regras de segurança
 
-- A chave privada **nunca** aparece em logs, respostas HTTP ou Sentry (ver
+- A chave privada **nunca** aparece em logs, respostas HTTP ou eventos do PostHog (ver
   [`security-hardening.md`](https://github.com/overlens/identity-provider/blob/main/docs/deploy/security-hardening.md)).
 - Em produção a chave existe apenas como env var no Railway e na memória do processo.
 - A chave pública é derivada da privada em runtime — `RSA_PUBLIC_KEY` **não existe** como env.

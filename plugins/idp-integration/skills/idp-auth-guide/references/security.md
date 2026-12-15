@@ -81,7 +81,7 @@ These rules are non-negotiable in the Overlens ecosystem. Each one exists becaus
 
 ## 8. Error Responses Don't Reveal User Existence
 
-**Rule:** Login with a non-existent email and login with a wrong password both return the same 401 with the same message.
+**Rule:** Asking for a login code returns the same `202 { challenge_id }` for any address, with or without an account, in the same time; a refused code is always the same `400 invalid_otp`. Signing up with an address that already has an account sends a *login* code to it instead of answering "e-mail already registered". The deprecated password login keeps its own form of the rule: a non-existent email and a wrong password return the same 401 with the same message.
 
 **Why:** Enumeration attacks. If the error said "email not found" vs "wrong password", an attacker could build a list of valid emails.
 

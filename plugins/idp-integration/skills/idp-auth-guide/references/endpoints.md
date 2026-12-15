@@ -8,12 +8,13 @@ Complete request/response contracts for every IDP endpoint. Base URL: `https://i
 
 1. [OAuth Endpoints](#oauth-endpoints)
    - [GET /auth/authorize](#get-authauthorize)
-   - [POST /auth/authorize](#post-authauthorize)
+   - [Email code endpoints](#email-code-endpoints-contract-220-adr-0017)
+   - [POST /auth/authorize](#post-authauthorize) (deprecated)
    - [POST /auth/authorize/google](#post-authauthorizegoogle)
    - [POST /auth/token](#post-authtoken)
 2. [Signup Endpoints](#signup-endpoints)
    - [GET /auth/signup](#get-authsignup)
-   - [POST /auth/signup](#post-authsignup)
+   - [POST /auth/signup](#post-authsignup) (deprecated)
    - [POST /auth/signup/google](#post-authsignupgoogle)
 3. [OIDC Endpoints](#oidc-endpoints)
    - [GET /.well-known/openid-configuration](#get-well-knownopenid-configuration)
@@ -71,7 +72,66 @@ Initiates the OAuth flow. If the user has an active session (SSO), returns the a
 
 ---
 
+### Email code endpoints (contract 2.2.0, ADR-0017)
+
+The Accounts frontend signs users in and up with a **6-digit code e-mailed to them**. Every account uses it, including accounts that still hold a legacy password. Your app never calls these routes when it redirects to Accounts: they are documented here for completeness and for teams that build their own login screen.
+
+#### POST /auth/otp/login
+
+**Rate Limit:** 10 requests per 15 minutes per IP (profile `email-otp`).
+
+```json
+{ "email": "user@example.com" }
+```
+
+**Response (202), ALWAYS:** `{ "challenge_id": "..." }`. Known address, unknown address, blocked account and exhausted per-recipient quota all produce the same answer in the same time (non-enumerable). The code goes to the inbox only when an accessible account exists.
+
+#### POST /auth/otp/signup
+
+**Rate Limit:** same `email-otp` profile.
+
+```json
+{ "email": "new@example.com", "name": "New User", "username": "new_user", "client_id": "your_client_id" }
+```
+
+`client_id` is optional. **Response (202), ALWAYS:** `{ "challenge_id": "..." }`. Nothing is created yet: the identity (no password, `emailVerified=true`) and the username are only created on verify. If the address already has an account, a **login** code is sent to it and the name/username are discarded; the verify then signs into the existing account and the JWT carries **no** `new_user`.
+
+**Errors:**
+- `400` — `validation_error` (e-mail, name or username format; username matches `^[a-zA-Z0-9_]{3,30}$`)
+- `400` — `{ error: "unauthorized_client" }` when the client has `allowSignup=false`
+- `409` — `{ error: "username_taken", error_description: "Este nome de usuário já está em uso" }`
+
+#### POST /auth/otp/verify
+
+**Rate Limit:** 30 requests per 15 minutes per IP (profile `email-otp-verify`).
+
+```json
+{
+  "challenge_id": "...",
+  "code": "123456",
+  "client_id": "your_client_id",
+  "redirect_uri": "https://yourapp.com/callback",
+  "code_challenge": "BASE64URL_S256_HASH",
+  "code_challenge_method": "S256",
+  "state": "optional_state",
+  "scope": "openid"
+}
+```
+
+The OAuth fields are optional as a group. Without `client_id` the response is `200 { "ok": true }` (session mode). With `client_id` the client, `redirect_uri` and PKCE are validated **before** the code is spent, and the response is `200 { "code": "...", "state": "..." }`, exchanged at `POST /auth/token` as usual. Both modes set the `access_token`/`refresh_token` SSO cookies. An optional `username` replaces the signup username after a `409 username_taken`.
+
+**Errors:**
+- `400` — `{ error: "invalid_otp", error_description: "Código inválido ou expirado" }` — wrong, expired, used, unknown or exhausted challenge, or inaccessible account: ONE message for all
+- `400` — `invalid_client` / `invalid_redirect_uri` / `invalid_request` (checked before the code)
+- `409` — `username_taken` (signup only: the challenge stays valid, retry the SAME code with another `username`)
+
+The code is valid for 10 minutes, for 5 attempts, once, and only for the `challenge_id` that issued it.
+
+---
+
 ### POST /auth/authorize
+
+> **Deprecated since contract 2.2.0 (ADR-0017).** Still answers during the transition, but the Accounts UI no longer uses it. Use the email code endpoints above.
 
 Authenticates with email+password and returns an authorization code. Used by the accounts frontend.
 
@@ -237,6 +297,8 @@ Checks if signup is available for a client.
 ---
 
 ### POST /auth/signup
+
+> **Deprecated since contract 2.2.0 (ADR-0017).** Password signup still answers during the transition; the Accounts UI signs up with `POST /auth/otp/signup` + `POST /auth/otp/verify`.
 
 Creates a new account and returns an authorization code.
 
@@ -416,6 +478,8 @@ Public key for JWT verification. No authentication required.
 These are the original Epic 001 endpoints that use httpOnly cookies directly. They're still active and used by the IDP's own login flow.
 
 ### POST /login
+
+> **Deprecated since contract 2.2.0 (ADR-0017).** The session-mode equivalent is `POST /auth/otp/login` + `POST /auth/otp/verify` without `client_id`.
 
 **Rate Limit:** 10 requests per 60 seconds.
 

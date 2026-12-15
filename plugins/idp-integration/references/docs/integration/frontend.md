@@ -143,7 +143,7 @@ O refresh é rotacionado: cada chamada invalida o token anterior. Guarde o novo.
 
 ### 3.1 Endpoints
 
-`POST /login`, `POST /signup`, `POST /login/google`, `POST /token/refresh`, `POST /logout`. Todos retornam `Set-Cookie` para domínio `.overlens.com.br`.
+`POST /auth/otp/login` + `POST /auth/otp/verify` (sem `client_id`), `POST /login/google`, `POST /token/refresh`, `POST /logout`. Os que autenticam retornam `Set-Cookie` para domínio `.overlens.com.br`. `POST /login` e `POST /signup` (com senha) seguem respondendo, mas estão **deprecados** desde a 2.2.0 (ADR-0017).
 
 > Além de `access_token`/`refresh_token`, o IDP mantém um cookie interno `device_id` (httpOnly, ~30 dias, nunca limpo no logout), usado pelo logout por dispositivo (`GET /auth/logout` — ver [`logout.md`](./logout.md) §8). **Não leia nem envie esse cookie manualmente** — o browser cuida disso.
 
@@ -151,11 +151,20 @@ O refresh é rotacionado: cada chamada invalida o token anterior. Guarde o novo.
 
 ```javascript
 // Toda chamada precisa de credentials: 'include' para cookies cross-subdomain
-fetch('https://idp.overlens.com.br/login', {
+// 1) Pede o código. A resposta é SEMPRE 202 { challenge_id }, com ou sem conta.
+const { challenge_id } = await fetch('https://idp.overlens.com.br/auth/otp/login', {
   method: 'POST',
   credentials: 'include',
   headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ email, password }),
+  body: JSON.stringify({ email }),
+}).then((r) => r.json());
+
+// 2) Confere o código digitado. 200 { ok: true } + Set-Cookie abre a sessão.
+await fetch('https://idp.overlens.com.br/auth/otp/verify', {
+  method: 'POST',
+  credentials: 'include',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ challenge_id, code }),
 });
 ```
 
@@ -196,11 +205,13 @@ Quando o Accounts (ou outra SPA `*.overlens.com.br`) usa esse modo, os endpoints
 | `400 invalid_grant` (`error_description: "Account is not accessible"`) | `/auth/token` (exchange **e** refresh) | Conta inacessível — bloqueada, desativada ou excluída (a resposta **não revela qual**, de propósito) | **Falha definitiva de sessão**: apague a sessão local e redirecione ao login. Não faça retry. |
 | `400` | `/auth/authorize` | `client_id` desconhecido, `redirect_uri` não registrado, `code_challenge_method != S256` | Erro de configuração do client — não é problema do usuário |
 | `400 invalid_request` | `/auth/revoke` | `token` ausente no body | Bug de integração — envie `token=<refresh_token>` |
-| `401` | `/login`, `/auth/authorize` | Credenciais inválidas **ou conta inacessível** (mesma resposta genérica) | "Email ou senha incorretos." (mensagem genérica — não revele qual) |
+| `400 invalid_otp` | `/auth/otp/verify` | Código errado, expirado, já usado, tentativas esgotadas **ou conta inacessível** (mensagem única) | "Código inválido ou expirado. Confira ou peça um novo código." |
+| `409 username_taken` | `/auth/otp/signup`, `/auth/otp/verify` | Username em uso (no verify, o mesmo código vale com outro `username`) | Pedir outro username |
+| `401` | `/login`, `/auth/authorize` (deprecados) | Credenciais inválidas **ou conta inacessível** (mesma resposta genérica) | "Email ou senha incorretos." (mensagem genérica — não revele qual) |
 | `401` | `/auth/token`, `/auth/revoke` | `client_secret` errado ou client desconhecido | Erro de configuração — verifique env vars |
 | `401` | `/token/refresh` | Refresh expirado/usado/**conta inacessível** | **Falha definitiva de sessão**: redirect para `/login`, sem retry |
 | `404` | `/login/google` | Feature flag `idp_google-auth` desativada (o `FeatureFlagGuard` retorna Not Found — não `403`) | Esconder botão Google até ativar a flag |
-| `409` | `/signup`, `/auth/signup` | Email já cadastrado | "Email já cadastrado" + link "Entrar" |
+| `409` | `/signup`, `/auth/signup` (deprecados) | Email já cadastrado. O cadastro por código não tem esse erro | "Email já cadastrado" + link "Entrar" |
 | `429` | qualquer auth endpoint | Rate limit **ativo** — login/signup 10/min, token/refresh 30/min, demais 60/min, por IP (ver [`rate-limiting.md`](../deploy/rate-limiting.md)) | Falha **transitória** (≠ sessão morta): aguarde o header `Retry-After` e re-tente. UI: "Muitas tentativas. Aguarde alguns minutos." |
 | `5xx` | qualquer | Erro do IDP | "Serviço indisponível. Tente novamente." |
 

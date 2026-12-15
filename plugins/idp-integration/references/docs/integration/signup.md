@@ -2,7 +2,7 @@
 
 > Como integrar o signup centralizado da Overlens em sistemas externos. O fluxo é quase idêntico ao login — leia [`login.md`](./login.md) primeiro.
 >
-> **Última atualização:** 2026-07-18 (contrato 1.6.0)
+> **Última atualização:** 2026-11-14 (contrato 2.2.0: cadastro por código, sem senha)
 
 ---
 
@@ -24,8 +24,8 @@ O login e o signup usam a **mesma infraestrutura**: PKCE, callback, token exchan
 | | Login | Signup |
 |---|---|---|
 | URL do Accounts | `accounts.overlens.com.br/login?...` | `accounts.overlens.com.br/signup?...` |
-| Formulário exibido | Email + senha (+ Google) | Email + senha + confirmação (+ Google) |
-| Endpoint do IDP chamado pelo Accounts | `POST /auth/authorize` | `POST /auth/signup` |
+| Formulário exibido | E-mail, depois o código de 6 dígitos (+ Google) | Nome + e-mail + username, depois o código (+ Google) |
+| Endpoints do IDP chamados pelo Accounts | `POST /auth/otp/login` → `POST /auth/otp/verify` | `POST /auth/otp/signup` → `POST /auth/otp/verify` |
 | `new_user` no JWT | Ausente | `true` |
 | Callback do seu sistema | Idêntico | Idêntico |
 | Token exchange | Idêntico | Idêntico |
@@ -54,19 +54,27 @@ Seu Sistema (Hodos)              Accounts SPA                     IDP API
                                  4. Renderiza formulário             |
                                     "Criar conta para acessar        |
                                      o Hodos"                        |
-                                    (email + senha + confirmação     |
+                                    (nome + e-mail + username        |
                                      + Google)                       |
                                       |                              |
-                                 5. Usuário preenche e submete       |
+                                 5. fetch POST ──────────────────→   |
+                                    /auth/otp/signup                 |
+                                    { name, email, username,         |
+                                      client_id }                    |
+                                 ← 202 { challenge_id }  (sempre)    |
+                                      |   IDP envia o código para    |
+                                      |   a caixa; NADA é criado     |
                                       |                              |
-                                 6. fetch POST ──────────────────→   |
-                                    /auth/signup                     |
-                                    { email, password,               |
-                                      passwordConfirmation,          |
+                                 6. Usuário digita o código          |
+                                    fetch POST ──────────────────→   |
+                                    /auth/otp/verify                 |
+                                    { challenge_id, code,            |
                                       client_id, redirect_uri,      |
                                       code_challenge, state }        |
                                       |                              |
-                                      |  7. IDP cria identidade,     |
+                                      |  7. IDP cria identidade      |
+                                      |     (sem senha, e-mail       |
+                                      |     verificado),             |
                                       |     cria sessão SSO cookie-  |
                                       |     mode + gera authorization|
                                       |     code                     |
@@ -90,10 +98,20 @@ Seu Sistema (Hodos)              Accounts SPA                     IDP API
      redireciona para /onboarding     |                              |
 ```
 
-> **Sessão SSO do IDP (contrato 1.5.0):** no passo 8, `POST /auth/signup` (e
-> `/auth/signup/google`) também setam os cookies httpOnly `access_token` (JWT,
+> **A conta nasce no código, não no formulário (contrato 2.2.0, ADR-0017).** O
+> passo 5 só reserva um desafio: identidade e username nascem no passo 7. Se o
+> e-mail **já tem conta**, o IDP manda um código de *login* para ela, descarta
+> nome e username, e o verify autentica a conta existente: o JWT chega **sem**
+> `new_user`. A tela nunca diz "e-mail já cadastrado". Trate `new_user` como a
+> única fonte de verdade sobre conta nova.
+>
+> **Nome e username já vêm do cadastro.** Toda conta criada por aqui tem `name` e
+> `username` preenchidos. O onboarding do seu app não precisa pedir de novo.
+>
+> **Sessão SSO do IDP (contrato 1.5.0):** no passo 8, o verify (e
+> `/auth/signup/google`) também seta os cookies httpOnly `access_token` (JWT,
 > 15 min) e `refresh_token` (código opaco, 30 dias) no browser — os mesmos que o
-> `POST /auth/authorize` do login seta. O usuário recém-cadastrado nasce **com**
+> login seta. O usuário recém-cadastrado nasce **com**
 > sessão SSO: o próximo app que iniciar o fluxo OAuth autentica silenciosamente
 > via o probe `GET /auth/authorize` (silent SSO — ver a nota em
 > [`login.md`](./login.md) §2), sem pedir credenciais de novo. Seu sistema não
@@ -139,13 +157,18 @@ Estes erros são tratados pelo Accounts (o usuário vê mensagens amigáveis no 
 
 | HTTP | `error` | Quando |
 |---|---|---|
-| 400 | `validation_error` | Email inválido, senha < 8 chars, senhas não coincidem |
+| 400 | `validation_error` | E-mail, nome ou username com formato inválido |
 | 400 | `invalid_client` | `client_id` desconhecido |
-| 400 | `invalid_redirect_uri` | `redirect_uri` não registrado para o client |
-| 400 | `unauthorized_client` | Client registrado com `allowSignup=false` — signup rejeitado ANTES de criar identidade (contrato 1.5.0, ver §5) |
+| 400 | `invalid_redirect_uri` | `redirect_uri` não registrado para o client (checado no verify, antes de gastar o código) |
+| 400 | `unauthorized_client` | Client registrado com `allowSignup=false` — signup rejeitado ANTES de enviar código ou criar identidade (contrato 1.5.0, ver §5) |
+| 400 | `invalid_otp` | Código errado, expirado, já usado ou tentativas esgotadas (mensagem única) |
 | 401 | `invalid_token` | id_token Google inválido (em `/auth/signup/google`) |
-| 409 | `email_exists` | Email já cadastrado (Accounts mostra link para login) |
-| 429 | — | Throttler `signup` (10 req/min por IP — ver [`rate-limiting.md`](../deploy/rate-limiting.md)) |
+| 409 | `username_taken` | Username em uso (no pedido, ou tomado antes do verify: o mesmo código vale com outro username) |
+| 429 | — | Perfis `email-otp` (10 / 15 min por IP) e `email-otp-verify` (30 / 15 min) — ver [`rate-limiting.md`](../deploy/rate-limiting.md) |
+
+O cadastro por código **não tem `409 email_exists`**: um e-mail com conta recebe
+código de login (ver §2). O `POST /auth/signup` com senha ainda o devolve, e
+está deprecado desde a 2.2.0.
 
 O único erro que pode chegar ao seu callback é no **token exchange** (`POST /auth/token`) — ver [`login.md` seção 10](./login.md#10-referência-rápida).
 
@@ -163,8 +186,8 @@ informativo:
 
 | `allowSignup` | Comportamento |
 |---|---|
-| `true` | `POST /auth/signup` e `POST /auth/signup/google` aceitam cadastros; a tela de login no Accounts exibe link "Criar conta" |
-| `false` | **`POST /auth/signup` e `POST /auth/signup/google` rejeitam com `400 unauthorized_client`** ("Signup is not allowed for this client") antes de criar qualquer identidade — apenas contas pré-cadastradas |
+| `true` | `POST /auth/otp/signup` e `POST /auth/signup/google` aceitam cadastros; a tela de login no Accounts exibe link "Criar conta" |
+| `false` | **`POST /auth/otp/signup` e `POST /auth/signup/google` rejeitam com `400 unauthorized_client`** ("Signup is not allowed for this client") antes de enviar código ou criar qualquer identidade — apenas contas pré-cadastradas. O login por código (`/auth/otp/login`) nunca cria conta e segue liberado |
 
 O enforcement cobre também o **login Google** (`POST /auth/authorize/google`):
 por ser upsert, um id_token de e-mail **sem conta** criaria identidade — signup
@@ -188,4 +211,5 @@ Se você já integrou o login (ver [`login.md` checklist](./login.md#11-checklis
 - [ ] Adicionar botão "Criar conta" na sua página de login
 - [ ] Implementar página de onboarding (`/onboarding/profile`) para novos usuários
 - [ ] Tratar `new_user: true` no callback (redirect para onboarding)
-- [ ] Testar fluxo completo: botão → Accounts → formulário → callback → onboarding
+- [ ] Testar fluxo completo: botão → Accounts → formulário → código do e-mail → callback → onboarding
+- [ ] Testar cadastro com e-mail que já tem conta: o callback recebe o usuário existente, **sem** `new_user`

@@ -2,7 +2,7 @@
 
 > Modelo mental de como o IDP funciona. Leia antes de implementar qualquer integração.
 >
-> **Última atualização:** 2026-07-18
+> **Última atualização:** 2026-11-14 (contrato 2.2.0: acesso por código de e-mail)
 
 ---
 
@@ -217,9 +217,12 @@ Browser           Seu BFF                  Accounts SPA              IDP API
    |                                            |── GET /auth/signup    |
    |                                            |   (ou prompt)         |
    |                                            |                       |
-   |   Usuário preenche email+senha             |                       |
-   |                                            |── POST /auth/authorize ─>
-   |                                            |   { email, password, client_id, redirect_uri, code_challenge, state }
+   |   Usuário digita o e-mail                  |                       |
+   |                                            |── POST /auth/otp/login ─>
+   |                                            |<─ 202 { challenge_id } (IDP envia o código à caixa)
+   |   Usuário digita o código de 6 dígitos     |                       |
+   |                                            |── POST /auth/otp/verify ─>
+   |                                            |   { challenge_id, code, client_id, redirect_uri, code_challenge, state }
    |                                            |<─ { code, state } ────|
    |                                            |                       |
    |<───── window.location = seu-bff.com/cb?code=...&state=... ────────|
@@ -263,16 +266,19 @@ O `role` do JWT reflete `identity.role` e governa apenas os endpoints `/admin/*`
 | `GET /.well-known/jwks.json` | Chave pública para Resource Servers |
 | `GET /.well-known/openid-configuration` | OIDC discovery |
 | `GET /auth/authorize` | Início do code flow (valida client/redirect/PKCE) |
-| `POST /auth/authorize` | Submissão de email+senha → code |
+| `POST /auth/otp/login` | Pede o código de 6 dígitos por e-mail — sempre `202 { challenge_id }` (ADR-0017) |
+| `POST /auth/otp/signup` | Pede o código do cadastro (nome, e-mail, username) — sempre `202 { challenge_id }` |
+| `POST /auth/otp/verify` | Confere o código → sessão SSO (sem `client_id`) ou `{ code, state }` (com `client_id`) |
+| `POST /auth/authorize` | Submissão de email+senha → code. **Deprecado** (2.2.0) |
 | `POST /auth/authorize/google` | Submissão de id_token Google → code |
 | `GET /auth/signup` | Validação preliminar do client para signup |
-| `POST /auth/signup` | Signup OAuth-aware → code |
+| `POST /auth/signup` | Signup OAuth-aware com senha → code. **Deprecado** (2.2.0) |
 | `POST /auth/signup/google` | Signup Google OAuth-aware → code |
 | `POST /auth/token` | Troca de code, refresh, ou client_credentials |
 | `POST /auth/revoke` | Revogação de refresh token (RFC 7009; exige autenticação do client — ver [`logout.md`](./logout.md) §3) |
 | `GET /auth/logout` | End-session (RP-Initiated Logout) — `302`, limpa cookies e revoga por dispositivo (ver [`logout.md`](./logout.md) §8) |
-| `POST /login` | Login modo cookie (Accounts) |
-| `POST /signup` | Signup modo cookie (Accounts) |
+| `POST /login` | Login com senha, modo cookie. **Deprecado** (2.2.0) |
+| `POST /signup` | Signup com senha, modo cookie. **Deprecado** (2.2.0) |
 | `POST /login/google` | Login Google modo cookie (Accounts; feature flag `idp_google-auth` — flag desligada → `404`) |
 | `POST /token/refresh` | Refresh modo cookie |
 | `POST /logout` | Logout modo cookie |
@@ -285,7 +291,7 @@ O `role` do JWT reflete `identity.role` e governa apenas os endpoints `/admin/*`
 | `GET /auth/me` | Qualquer usuário autenticado |
 | `GET /auth/me/email` | Qualquer usuário autenticado (rate-limited) |
 | `PATCH /auth/me` | Qualquer usuário autenticado |
-| `POST /auth/me/password` | Qualquer usuário autenticado |
+| `POST /auth/me/password` | Qualquer usuário autenticado. **Deprecado** (2.2.0), fora da UI do Accounts |
 | `POST /auth/me/deactivate` | Qualquer usuário autenticado |
 | `DELETE /auth/me` | Qualquer usuário autenticado |
 | `POST /auth/me/avatar/upload-url` | Qualquer usuário autenticado (presigned PUT S3 — ver [`update-avatar.md`](./update-avatar.md)) |

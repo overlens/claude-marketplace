@@ -36,9 +36,9 @@ A contagem é **por rota × chave** (IP, ou client no M2M). Estourar `/login` n�
 | `PATCH /auth/me`, `POST /auth/me/deactivate`, `DELETE /auth/me`, avatar | `profile` | 20 req | 60 s |
 | `GET /auth/me/email` | `profile-reveal` | 10 req | 60 s |
 | `POST /auth/me/password` | `password-change` | 5 req | 15 min |
-| `POST /auth/password/forgot` | `password-reset` | 3 req | 15 min |
-| `POST /auth/password/reset` | `password-reset` | 10 req | 15 min |
 | `POST /auth/email/forgot` | `email-recovery` | 10 req | 15 min |
+| `POST /auth/otp/login`, `POST /auth/otp/signup` | `email-otp` | 10 req | 15 min |
+| `POST /auth/otp/verify` | `email-otp-verify` | 30 req | 15 min |
 | `POST /users` (M2M) | `m2m-user-create` | 60 req (**por client**) | 60 s |
 | `GET /users/:sub` (M2M) | `m2m-profile-read` | 600 req (**por client**) | 60 s |
 | **Todas as demais rotas** (discovery, JWKS, `GET /auth/authorize`, `/auth/revoke`, `/auth/logout`, admin, health…) | `default` | 60 req | 60 s |
@@ -47,31 +47,18 @@ A contagem é **por rota × chave** (IP, ou client no M2M). Estourar `/login` n�
 
 **Isenções:** `GET /auth/signup` e `POST /auth/signup/google` usam `@SkipThrottle()` e não contam em nenhum perfil.
 
-> ### ⚠️ `POST /auth/password/forgot` tem uma SEGUNDA camada, fora do throttler
+> ### ⚠️ `POST /auth/email/forgot` tem uma SEGUNDA camada, por destinatário
 >
-> Só limitar por IP é insuficiente aqui: um atacante com IPs rotativos inundaria
-> a caixa de uma vítima específica (assédio + queima da reputação do domínio
-> remetente). Existe, portanto, uma cota **por identidade** — default 3 pedidos
-> por hora, `PASSWORD_RESET_MAX_PER_IDENTITY` / `PASSWORD_RESET_IDENTITY_WINDOW_MS`
-> — contada dentro do `RequestPasswordResetUseCase`, não pelo throttler (o
-> `@nestjs/throttler` v6 não sabe chavear por um campo do body).
->
-> **Ao estourar essa cota o endpoint responde `202`, não `429`.** Um 429 nesse
-> ramo confirmaria que o e-mail existe e desfaria a não-enumeração que o resto
-> do fluxo garante (ADR-0012). Só o limite **por IP** produz 429.
-
-> ### ⚠️ `POST /auth/email/forgot` tem a MESMA segunda camada, por destinatário
->
-> O endpoint também dispara e-mail para uma caixa que o solicitante não precisa
-> provar que é dele (ADR-0015), então corre o mesmo risco: IPs rotativos
-> inundando a caixa de uma vítima conhecida. A cota é **por destinatário**,
+> O endpoint dispara e-mail para uma caixa que o solicitante não precisa provar
+> que é dele (ADR-0015). Só limitar por IP é insuficiente: IPs rotativos
+> inundariam a caixa de uma vítima conhecida. A cota é **por destinatário**,
 > default 3 por hora (`EMAIL_RECOVERY_MAX_PER_RECIPIENT` /
 > `EMAIL_RECOVERY_RECIPIENT_WINDOW_MS`), contada no **cache** sob a chave
 > HMAC do endereço com a chave do servidor, nunca sob o endereço em claro (que transformaria o cache numa
 > lista dos endereços consultados).
 >
-> **Ao estourar essa cota o endpoint responde `202`, não `429`**, pela mesma
-> razão do fluxo de senha: um 429 confirmaria o endereço. Só o limite **por IP**
+> **Ao estourar essa cota o endpoint responde `202`, não `429`**:
+> um 429 confirmaria o endereço. Só o limite **por IP**
 > produz 429.
 >
 > Como a contagem vive no cache, ela herda o aviso da §1: **sem `REDIS_URL` é
@@ -151,7 +138,7 @@ O `ThrottlerGuard` em si não loga estruturadamente (depende do nível do Pino g
 | `oauth_refresh_replay_detected` / `refresh.replay_detected` | use cases de refresh | Reuso de refresh token fora da grace window (sessão revogada) |
 | `m2m_token_denied` | `client-credentials.use-case.ts` | Scope fora de `allowedScopes` |
 
-Sentry captura erros não tratados; volume de `429` em si **não** vira evento por padrão.
+O PostHog Error Tracking captura erros não tratados e 5xx; volume de `429` em si **não** vira evento por padrão.
 
 ---
 

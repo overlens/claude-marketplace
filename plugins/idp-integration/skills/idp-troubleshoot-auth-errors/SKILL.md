@@ -59,7 +59,10 @@ Find your row. The detailed sections below expand the ones that bite hardest.
 | `400` `invalid_grant` | `/auth/token` | Authorization code expired (~5 min), already used (single-use), or the PKCE `code_verifier` doesn't hash to the sent `code_challenge` | Don't reuse codes; exchange immediately; verify you send the *original* verifier. Restart the login flow |
 | `400` `invalid_scope` | `/auth/token` | Requested a scope not in the client's `allowedScopes` | Request only registered scopes, or widen `allowedScopes` on the client |
 | `400` `invalid_redirect_uri` / authorize rejects | `/auth/authorize` (via Accounts) | `redirect_uri` doesn't **exact-match** a registered URI (trailing slash, http vs https, port, path all count), or `code_challenge_method != S256`, or unknown `client_id` | Register the exact `redirect_uri`; match it byte-for-byte; use S256 PKCE. This is a *client config* error, not a user error |
-| `401` (generic, no `error` discrimination) | `/login`, `/auth/authorize` | Wrong email or password | Show the generic "Email or password incorrect" — never reveal which |
+| `400` `invalid_otp` | `/auth/otp/verify` | Code wrong, expired (10 min), already used, 5 attempts spent, `challenge_id` from another request, or account inaccessible — one message for all | Show "Código inválido ou expirado" and offer a new code. Each request issues a new `challenge_id`: verify with the one that came with the code being typed |
+| `202` but no e-mail arrives | `/auth/otp/login`, `/auth/otp/signup` | By design the answer is the same with or without an account. No mail = no accessible account at that address, the per-recipient quota (5/h) is spent, or the mail landed in spam | Check the address and the spam folder; wait for the quota window. Never infer account existence from the response |
+| `409` `username_taken` | `/auth/otp/signup`, `/auth/otp/verify` | Username in use (on verify: taken between request and code) | Ask for another username; on verify, resend the SAME code with `username` |
+| `401` (generic, no `error` discrimination) | `/login`, `/auth/authorize` (deprecated) | Wrong email or password | Show the generic "Email or password incorrect" — never reveal which |
 | `401` | `/token/refresh`, `/auth/token` (refresh) | Refresh token expired, already used (rotation invalidates the previous one), or the user is blocked (`blockedAt != null`) | Redirect to login. A rotated refresh token is single-use — store the newest one |
 | `404` | `POST /login/google` | PostHog feature flag `idp_google-auth` is off — or `POSTHOG_API_KEY` is unset, so flags fail closed and the guard answers 404 Not Found | Enable the flag in PostHog; hide the Google button until it's on |
 | `429` + `Retry-After` | any auth endpoint | Rate limit hit for that endpoint's profile | Back off using `Retry-After`. See the rate-limit profiles section — and if it's M2M, you forgot to cache the token |
@@ -108,12 +111,14 @@ Rate limits are **per IP** (per **client** for M2M reads) and per-route. Every `
 
 | Route | Limit | Window |
 |---|---|---|
+| `POST /auth/otp/login`, `POST /auth/otp/signup` | 10 req | 15 min |
+| `POST /auth/otp/verify` | 30 req | 15 min |
 | `POST /login`, `POST /login/google`, `POST /auth/authorize`, `POST /auth/authorize/google` | 10 req | 60 s |
 | `POST /token/refresh`, `POST /auth/token` (all grants) | 30 req | 60 s |
 | `POST /signup`, `POST /auth/signup` | 10 req | 60 s |
 | `PATCH /auth/me`, deactivate/delete, avatar | 20 req | 60 s |
 | `GET /auth/me/email` | 10 req | 60 s |
-| `POST /auth/me/password` | 5 req | 15 min |
+| `POST /auth/me/password` (deprecated) | 5 req | 15 min |
 | `GET /users/:sub` (M2M, per client) | 600 req | 60 s |
 | Any other route (discovery, JWKS, revoke, admin…) | 60 req | 60 s |
 

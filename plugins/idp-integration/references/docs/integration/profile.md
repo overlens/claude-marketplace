@@ -2,7 +2,7 @@
 
 > Endpoints autenticados para que o usuário leia e gerencie a própria identidade.
 >
-> **Última atualização:** 2026-07-18
+> **Última atualização:** 2026-11-14 (contrato 2.2.0: troca de senha deprecada)
 
 > **O IDP é a autoridade de perfil global (RFC-0001 / ADR-7).** Os atributos `name`, `username`, `phone`, `document`, `birthDate` e `avatar` descrevem *a mesma pessoa em qualquer app* e têm o IDP como fonte de verdade — nenhum app deve mantê-los como cópia autoritativa. Eles **não viajam no JWT**; são lidos aqui (perfil próprio) ou, para backends, via `GET /users/:sub` (M2M — **implementado**, ver [`m2m-profile-read.md`](./m2m-profile-read.md)). Papel/`role`, tema, título e progresso permanecem **contextuais de cada app**.
 
@@ -14,7 +14,6 @@ Estes endpoints são consumidos pelo frontend Accounts (área de perfil) e por q
 - Visualizar o perfil (com PII mascarada por padrão)
 - Editar nome, username, data de nascimento
 - Gerenciar o **avatar** centralizado (ver §11)
-- Trocar senha
 - Desativar (reversível) ou excluir (irreversível) a própria conta
 - Recuperar o e-mail completo (atualmente mascarado em `GET /auth/me`)
 
@@ -69,9 +68,9 @@ Retorna o perfil do usuário autenticado. **PII é mascarada** — use `GET /aut
 | `maskedPhone` | `"+** ** *****-4321"` — últimos 4 dígitos visíveis; `null` se não tiver |
 | `birthDate` | `YYYY-MM-DD` ou `null` |
 | `maskedDocument` | CPF mascarado (últimos 3 dígitos) ou `null`. O valor cru sai só no `GET /users/:sub` |
-| `authProvider` | `LOCAL` (signup com senha) ou `GOOGLE` (signup via Google) |
-| `emailVerified` | `false` para signups novos via senha |
-| `hasPassword` | `true` se tem senha local — `false` em contas só-Google |
+| `authProvider` | `LOCAL` (signup por código ou senha) ou `GOOGLE` (signup via Google) |
+| `emailVerified` | `true` nas contas criadas pelo cadastro por código e marcado no primeiro login por código; `false` em contas antigas que nunca entraram assim |
+| `hasPassword` | `true` se a conta guarda um hash de senha legado. Desde a 2.2.0 o acesso é pelo código de e-mail (ADR-0017) e contas novas nascem sem senha: **não use este campo para decidir como a pessoa entra** |
 | `hasGoogleLinked` | `true` se tem `googleId` no banco |
 | `role` | `BASIC` / `ADMIN` / `SYSTEM`. **`@deprecated`** como fonte de autorização para apps (RFC-0003) — exposto aqui apenas como informação de conta |
 | `avatarUpdatedAt` | ISO 8601 da última troca de avatar, ou `null` (sem avatar custom). Sinal de cache-busting (RFC-0001 §2.3) |
@@ -144,7 +143,11 @@ Pelo menos **um** campo precisa estar presente — `{}` retorna `400 Nenhum camp
 
 ---
 
-## 6. `POST /auth/me/password`
+## 6. `POST /auth/me/password` (deprecado)
+
+> **Deprecado desde o contrato 2.2.0 (ADR-0017).** O acesso por e-mail é pelo
+> código de 6 dígitos, e a troca de senha saiu da UI do Accounts. O endpoint
+> continua respondendo durante a transição; não construa UI nova sobre ele.
 
 Troca a senha. Para contas **LOCAL** com senha atual, `currentPassword` é exigida. Para contas **GOOGLE** sem senha (`hasPassword=false`), `currentPassword` pode ser omitida — o caso é "criar senha pela primeira vez na conta Google".
 
@@ -244,7 +247,7 @@ Cookies de sessão são limpos.
 | `GET` | `/auth/me` | sim | `default` (60/min) | sim |
 | `GET` | `/auth/me/email` | sim | `profile-reveal` | sim |
 | `PATCH` | `/auth/me` | sim | `profile` | não |
-| `POST` | `/auth/me/password` | sim | `password-change` | não |
+| `POST` | `/auth/me/password` (deprecado) | sim | `password-change` | não |
 | `POST` | `/auth/me/deactivate` | sim | `profile` | sim* |
 | `DELETE` | `/auth/me` | sim | `profile` | sim* |
 
@@ -259,7 +262,7 @@ Cookies de sessão são limpos.
 - [ ] Validação client-side de `username` (regex `^[a-zA-Z0-9_]{3,30}$`) antes de bater no `PATCH`
 - [ ] Confirmação literal "DESATIVAR" / "EXCLUIR" via input do usuário (não autocomplete)
 - [ ] Após `POST /auth/me/deactivate` ou `DELETE /auth/me`: limpar sessão local e redirecionar para `/login`
-- [ ] Tratar `429` com mensagem amigável (rate limit) — especialmente em `password-change`
+- [ ] Tratar `429` com mensagem amigável (rate limit)
 
 ---
 
