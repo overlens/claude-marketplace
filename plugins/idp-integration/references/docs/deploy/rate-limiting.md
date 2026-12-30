@@ -17,6 +17,10 @@ Configurado em `apps/idp/src/modules/auth/auth.module.ts`:
 
 Em produção **use Redis**.
 
+A mesma env alimenta o **cache** do IDP, que é storage separado deste e quebra de outras
+formas sem ela (troca do `authorization_code`, cotas por destinatário e sinal de trabalho
+dos workers). O quadro completo está em [`environment-variables.md`](https://github.com/overlens/identity-provider/blob/main/docs/deploy/environment-variables.md) §3.1.
+
 ---
 
 ## 2. Limites por rota
@@ -61,9 +65,9 @@ A contagem é **por rota × chave** (IP, ou client no M2M). Estourar `/login` n�
 > um 429 confirmaria o endereço. Só o limite **por IP**
 > produz 429.
 >
-> Como a contagem vive no cache, ela herda o aviso da §1: **sem `REDIS_URL` é
-> por instância**. Afrouxar qualquer uma das duas camadas exige revisitar o
-> ADR-0015.
+> Como a contagem vive no cache, **sem `REDIS_URL` ela é por instância**
+> (ver [`environment-variables.md`](https://github.com/overlens/identity-provider/blob/main/docs/deploy/environment-variables.md) §3.1).
+> Afrouxar qualquer uma das duas camadas exige revisitar o ADR-0015.
 
 ### Escopo por rota (detalhe de implementação)
 

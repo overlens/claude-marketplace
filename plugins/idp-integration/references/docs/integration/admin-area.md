@@ -12,7 +12,7 @@ A rota `/admin` em `accounts.overlens.com.br` é protegida pelo componente `<Req
 
 - **Sessão ausente / 401** → redireciona para `/login?next=/admin` (após login bem-sucedido, o usuário volta para `/admin` automaticamente).
 - **Sessão válida, `role !== 'ADMIN'`** → redireciona silenciosamente para `/profile` (sem toast, sem mensagem). Esse comportamento é intencional para não revelar a existência da área admin.
-- **Sessão válida, `role === 'ADMIN'`** → exibe a área admin real: dashboard de stats (`/admin`) + CRUD completo de OAuth Clients com audit log (`/admin/clients`, `/admin/clients/new`, `/admin/clients/:id`).
+- **Sessão válida, `role === 'ADMIN'`** → exibe a área admin real: dashboard de stats (`/admin`) + CRUD completo de OAuth Clients com audit log (`/admin/clients`, `/admin/clients/new/:type` (`confidential`, `public` ou `m2m`), `/admin/clients/:id`).
 
 > ⚠️ O guard é **defesa em profundidade no frontend**, não autorização real. Toda API admin valida `role === 'ADMIN'` server-side via `AdminRoleGuard` (`apps/idp/src/common/guards/admin-role.guard.ts`). M2M tokens (`client_credentials`) são rejeitados pelo guard — admin é exclusivamente para humanos.
 
