@@ -3,7 +3,7 @@
 > **Para Claude Code:** Este guia explica como integrar o login centralizado da Overlens
 > em um sistema Next.js (App Router). Exemplos são funcionais e testados — copie e adapte.
 >
-> **Última atualização:** 2026-11-14 (contrato 2.2.0: login por código de e-mail, ADR-0017)
+> **Última atualização:** 2026-12-30 (contrato 3.1.0: e-mail sugerido com `login_hint`)
 
 ---
 
@@ -284,8 +284,17 @@ export async function redirectToSignup() {
 | `code_challenge` | Sim | SHA-256 do `code_verifier` em base64url |
 | `code_challenge_method` | Sim (`S256`) | Único método suportado |
 | `state` | Sim | Valor aleatório para proteção CSRF do fluxo |
+| `login_hint` | Não | E-mail que o seu sistema já conhece. O Accounts abre com o campo preenchido (contrato 3.1.0) |
 
-O Accounts repassa esses parâmetros ao IDP quando o usuário submete o formulário.
+O Accounts repassa esses parâmetros ao IDP quando o usuário submete o formulário, menos o `login_hint`, que fica só na tela.
+
+**Sobre o `login_hint`:**
+
+- Vale em `/login` e em `/signup`. A pessoa pode trocar o e-mail, e o código só é enviado quando ela avança.
+- Valor vazio, com formato inválido ou com mais de 200 caracteres é ignorado, sem erro.
+- Quem já tem sessão no IDP entra direto, mesmo que a conta seja de outro e-mail. Confira sempre o e-mail que volta no token.
+- A tela não informa se o e-mail tem conta.
+- É um dado pessoal no endereço. Envie só o e-mail da própria pessoa, codificado (`URLSearchParams` já faz isso), e não o registre em log.
 
 ---
 

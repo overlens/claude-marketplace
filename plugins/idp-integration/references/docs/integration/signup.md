@@ -2,7 +2,7 @@
 
 > Como integrar o signup centralizado da Overlens em sistemas externos. O fluxo é quase idêntico ao login — leia [`login.md`](./login.md) primeiro.
 >
-> **Última atualização:** 2026-11-14 (contrato 2.2.0: cadastro por código, sem senha)
+> **Última atualização:** 2026-12-30 (contrato 3.1.0: e-mail sugerido com `login_hint`)
 
 ---
 
@@ -133,6 +133,8 @@ redirect(`${ACCOUNTS_URL}/login?${params.toString()}`);
 // signup → accounts.overlens.com.br/signup?...
 redirect(`${ACCOUNTS_URL}/signup?${params.toString()}`);
 ```
+
+O `login_hint` opcional também vale no `/signup`: o cadastro abre com o e-mail preenchido e editável. Regras em [`login.md` seção 5](./login.md#5-redirect-para-o-accounts-login).
 
 ### Callback e token exchange
 

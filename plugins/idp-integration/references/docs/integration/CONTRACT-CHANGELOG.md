@@ -28,6 +28,24 @@ sem impacto de integração.
 
 ---
 
+## [3.1.0] (2026-12-30)
+
+**MINOR.** O Accounts aceita o parâmetro opcional `login_hint` em `/login` e `/signup`
+e abre com esse e-mail preenchido e editável. O nome é o do OpenID Connect Core.
+
+- Valor vazio, com formato inválido ou com mais de 200 caracteres é ignorado, sem erro.
+- Preencher não envia o código: a pessoa ainda avança. A tela não diz se o e-mail tem conta.
+- O valor fica no Accounts: não segue para a API do IDP nem para a telemetria. Sozinho no
+  endereço, sem os params OAuth, abre o login normal do Accounts.
+- Quem já tem sessão no IDP continua entrando direto, sem ver o formulário.
+
+**Não muda:** nenhum endpoint, claim, cookie, código de erro, chave JWKS ou entrada de
+discovery. O `GET /auth/authorize` não recebe `login_hint`.
+
+**Migração:** nenhuma. Quem já enviava o parâmetro passa a ver o campo preenchido.
+
+**`contract-version.json`:** `version`/`updatedAt` sobem para 3.1.0; nova seção `accountsUrl`.
+
 ## [3.0.0] (2026-12-15)
 
 **MAJOR.** A recuperação de senha sai do contrato. O acesso por e-mail é pelo código de
