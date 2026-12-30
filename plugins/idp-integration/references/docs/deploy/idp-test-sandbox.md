@@ -68,8 +68,9 @@ mas implica regras rígidas:
 - **Postgres sandbox (persistente):** um banco isolado — Neon branch `sandbox`
   **dedicada à sandbox** ou um Postgres do provedor (Railway). **Não** é o banco
   de produção nem o de dev.
-- **Redis:** cache do authorization-code (recomendado para fidelidade; o IDP cai
-  para memory-cache sem `REDIS_URL`, mas aí múltiplas instâncias divergem).
+- **Redis:** cache do IDP (authorization code, cotas por destinatário, sinal de trabalho)
+  e throttler. Recomendado para fidelidade; o IDP cai para memória sem `REDIS_URL`, e aí
+  múltiplas instâncias divergem ([`environment-variables.md`](https://github.com/overlens/identity-provider/blob/main/docs/deploy/environment-variables.md) §3.1).
 
 ---
 
